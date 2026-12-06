@@ -31,14 +31,14 @@ pull_request_rules:
       - label!=extended-review
       - base=master
       - "#changes-requested-reviews-by=0"
-      - status-success=check
-      - status-success=dpulls
+      - check-success=check
+      - check-success=dpulls
       # See above
-      - status-success=test-suite (quincy)
-      - status-success=test-suite (reef)
-      - status-success=test-suite (squid)
-      - status-success=test-suite (tentacle)
-      - status-success=test-suite (umbrella)
+      - check-success=test-suite (quincy)
+      - check-success=test-suite (reef)
+      - check-success=test-suite (squid)
+      - check-success=test-suite (tentacle)
+      - check-success=test-suite (umbrella)
       - or:
           - and:
               - label=no-API
