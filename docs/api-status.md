@@ -12,7 +12,7 @@ No Preview/Deprecated APIs found. All APIs are considered stable.
 
 Name | Deprecated in Version | Expected Removal Version | 
 ---- | --------------------- | ------------------------ | 
-FSAdmin.PinSubVolume | $NEXT_RELEASE |  | 
+FSAdmin.PinSubVolume | v0.43.0 |  | 
 
 ## Package: rados
 
@@ -29,9 +29,9 @@ IOContext.GetAllOmapValuesOrdered | v0.42.0 | v0.44.0 |
 
 Name | Added in Version | Expected Stable Version | 
 ---- | ---------------- | ----------------------- | 
-Image.GetBlockNamePrefix | $NEXT_RELEASE | $NEXT_RELEASE_STABLE | 
-Image.GetFlags | $NEXT_RELEASE | $NEXT_RELEASE_STABLE | 
-Image.RebuildObjectMapWithProgress | $NEXT_RELEASE | $NEXT_RELEASE_STABLE | 
+Image.GetBlockNamePrefix | v0.43.0 | v0.45.0 | 
+Image.GetFlags | v0.43.0 | v0.45.0 | 
+Image.RebuildObjectMapWithProgress | v0.43.0 | v0.45.0 | 
 
 ### Deprecated APIs
 
@@ -59,8 +59,8 @@ TrashPurgeScheduleAdmin.Status | v0.42.0 | v0.44.0 |
 
 Name | Added in Version | Expected Stable Version | 
 ---- | ---------------- | ----------------------- | 
-StatusError.Error | $NEXT_RELEASE | $NEXT_RELEASE_STABLE | 
-StatusError.Is | $NEXT_RELEASE | $NEXT_RELEASE_STABLE | 
+StatusError.Error | v0.43.0 | v0.45.0 | 
+StatusError.Is | v0.43.0 | v0.45.0 | 
 
 ## Package: common/admin/manager
 
