@@ -714,7 +714,14 @@
         "became_stable_version": "v0.43.0"
       }
     ],
-    "deprecated_api": [],
+    "deprecated_api": [
+      {
+        "name": "FSAdmin.PinSubVolume",
+        "comment": "PinSubVolume pins subvolume to ranks according to policies. A valid pin\nsetting value depends on the type of pin as described in the docs from\nhttps://docs.ceph.com/en/latest/cephfs/multimds/#cephfs-pinning and\nhttps://docs.ceph.com/en/latest/cephfs/multimds/#setting-subtree-partitioning-policies\n\nSimilar To:\n\n\tceph fs subvolume pin <vol_name> <sub_name> <pin_type> <pin_setting>\n\nDeprecated: Use PinSubVolumeInGroup instead.\n",
+        "deprecated_in_version": "$NEXT_RELEASE",
+        "expected_remove_version": ""
+      }
+    ],
     "preview_api": []
   },
   "rados": {
