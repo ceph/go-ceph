@@ -58,6 +58,8 @@ type Watcher struct {
 	events chan NotifyEvent
 	errors chan error
 	done   chan struct{}
+	// deliveries counts the callbacks that found the Watcher in watchers.
+	deliveries sync.WaitGroup
 }
 
 var (
@@ -170,7 +172,8 @@ func (w *Watcher) Check() (time.Duration, error) {
 	return time.Millisecond * time.Duration(ret), nil
 }
 
-// Delete the watcher. This closes both the event and error channel.
+// Delete the watcher. This closes both the event and error channel, also when
+// the unwatch fails.
 //
 // Implements:
 //
@@ -186,13 +189,43 @@ func (w *Watcher) Delete() error {
 		return nil
 	}
 	ret := C.rados_unwatch2(w.ioctx.ioctx, C.uint64_t(w.id))
-	if ret != 0 {
-		return getError(ret)
-	}
-	close(w.done) // unblock blocked callbacks
+	w.close()
+	return getError(ret)
+}
+
+// close runs once w is out of watchers, so no new delivery can start. Closing
+// done first ends the deliveries blocked on an unread channel.
+func (w *Watcher) close() {
+	close(w.done)
+	w.deliveries.Wait()
 	close(w.events)
 	close(w.errors)
-	return nil
+}
+
+// lookupWatcher counts the delivery before it releases the lock, so a Delete
+// that removes the Watcher afterwards waits for it.
+func lookupWatcher(id WatcherID) (*Watcher, bool) {
+	watchersMtx.RLock()
+	defer watchersMtx.RUnlock()
+	w, ok := watchers[id]
+	if ok {
+		w.deliveries.Add(1)
+	}
+	return w, ok
+}
+
+func (w *Watcher) deliverEvent(ev NotifyEvent) {
+	select {
+	case <-w.done: // drop the delivery once deleted
+	case w.events <- ev:
+	}
+}
+
+func (w *Watcher) deliverError(err error) {
+	select {
+	case <-w.done: // drop the delivery once deleted
+	case w.errors <- err:
+	}
 }
 
 // Notify sends a notification with the provided data to all Watchers of the
@@ -344,32 +377,24 @@ func watchNotifyCb(_ unsafe.Pointer, notifyID C.uint64_t, id C.uint64_t,
 	if dataLen > 0 {
 		ev.Data = C.GoBytes(cData, C.int(dataLen))
 	}
-	watchersMtx.RLock()
-	w, ok := watchers[WatcherID(id)]
-	watchersMtx.RUnlock()
+	w, ok := lookupWatcher(WatcherID(id))
 	if !ok {
 		// usually this should not happen, but who knows
 		log.Warnf("received notification for unknown watcher ID: %#v", ev)
 		return
 	}
-	select {
-	case <-w.done: // unblock when deleted
-	case w.events <- ev:
-	}
+	defer w.deliveries.Done()
+	w.deliverEvent(ev)
 }
 
 //export watchErrorCb
 func watchErrorCb(_ unsafe.Pointer, id C.uint64_t, err C.int) {
-	watchersMtx.RLock()
-	w, ok := watchers[WatcherID(id)]
-	watchersMtx.RUnlock()
+	w, ok := lookupWatcher(WatcherID(id))
 	if !ok {
 		// usually this should not happen, but who knows
 		log.Warnf("received error for unknown watcher ID: id=%d err=%#v", id, err)
 		return
 	}
-	select {
-	case <-w.done: // unblock when deleted
-	case w.errors <- getError(err):
-	}
+	defer w.deliveries.Done()
+	w.deliverError(getError(err))
 }

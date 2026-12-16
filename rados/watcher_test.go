@@ -9,6 +9,7 @@ import (
 	"unsafe"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func (suite *RadosTestSuite) TestWatcher() {
@@ -280,4 +281,95 @@ func TestDecodeNotifyResponse(t *testing.T) {
 		assert.Equal(t, tOuts[1].NotifierID, NotifierID(260))
 		assert.Equal(t, tOuts[1].WatcherID, WatcherID(math.MaxUint64))
 	})
+}
+
+// newTestWatcher registers a Watcher that has no librados watch behind it.
+func newTestWatcher(id WatcherID) *Watcher {
+	w := &Watcher{
+		id:     id,
+		events: make(chan NotifyEvent),
+		errors: make(chan error),
+		done:   make(chan struct{}),
+	}
+	watchersMtx.Lock()
+	watchers[id] = w
+	watchersMtx.Unlock()
+	return w
+}
+
+// deleteTestWatcher does what Delete does, except for rados_unwatch2.
+func deleteTestWatcher(w *Watcher) {
+	watchersMtx.Lock()
+	delete(watchers, w.id)
+	watchersMtx.Unlock()
+	w.close()
+}
+
+// TestWatcherCloseInFlightCallbacks checks that callbacks reaching their select
+// after done is closed do not send on closed channels.
+func TestWatcherCloseInFlightCallbacks(t *testing.T) {
+	w := newTestWatcher(1)
+	const callbacks = 100
+	release := make(chan struct{})
+	var wg sync.WaitGroup
+	callback := func(deliver func()) {
+		_, ok := lookupWatcher(w.id)
+		require.True(t, ok)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer w.deliveries.Done()
+			<-release
+			deliver()
+		}()
+	}
+	for i := 0; i < callbacks; i++ {
+		callback(func() { w.deliverEvent(NotifyEvent{}) })
+		callback(func() { w.deliverError(fmt.Errorf("callback %d", i)) })
+	}
+	go func() {
+		<-w.done
+		close(release)
+	}()
+	deleteTestWatcher(w)
+	wg.Wait() // any send on a closed channel panics before the test ends
+	_, ok := <-w.Events()
+	assert.False(t, ok, "events channel still open")
+	_, ok = <-w.Errors()
+	assert.False(t, ok, "errors channel still open")
+}
+
+// TestWatcherCloseOtherWatcherBlocked checks that deleting a watcher does not
+// wait for a blocked callback of another watcher.
+func TestWatcherCloseOtherWatcherBlocked(t *testing.T) {
+	a := newTestWatcher(1)
+	b := newTestWatcher(2)
+	_, ok := lookupWatcher(b.id)
+	require.True(t, ok)
+	bReturned := make(chan struct{})
+	go func() {
+		defer b.deliveries.Done()
+		b.deliverEvent(NotifyEvent{})
+		close(bReturned)
+	}()
+	deleted := func(w *Watcher) bool {
+		done := make(chan struct{})
+		go func() {
+			deleteTestWatcher(w)
+			close(done)
+		}()
+		select {
+		case <-done:
+			return true
+		case <-time.After(time.Second):
+			return false
+		}
+	}
+	assert.True(t, deleted(a), "deleting a waited for the callback of b")
+	select {
+	case <-bReturned:
+		t.Error("callback of b returned before b was deleted")
+	default:
+	}
+	assert.True(t, deleted(b), "deleting b did not end its callback")
 }
